@@ -24,7 +24,7 @@ class IntakeServerTest {
 
   @BeforeEach
   void startServer() throws Exception {
-    server = IntakeServer.start(0, new DocumentStore(storage), new UploadLimits(4096, 1024));
+    server = IntakeServer.start(0, new DocumentStore(storage), new UploadLimits(4096, 1024, 10));
   }
 
   @AfterEach
@@ -75,6 +75,22 @@ class IntakeServerTest {
   @Test
   void rejectsADocumentAboveTheSizeLimit() throws Exception {
     MultipartBody body = new MultipartBody().file("document", "big.bin", new byte[2048]);
+
+    assertEquals(413, post(body).statusCode());
+    try (var files = Files.list(storage)) {
+      assertEquals(0, files.count());
+    }
+  }
+
+  @Test
+  void rejectsMoreDocumentsThanAllowed() throws Exception {
+    // Test with a very low file count limit of 2
+    server.stop();
+    server = IntakeServer.start(0, new DocumentStore(storage), new UploadLimits(4096, 1024, 2));
+    MultipartBody body = new MultipartBody()
+        .file("document", "a.txt", "first".getBytes(StandardCharsets.UTF_8))
+        .file("document", "b.txt", "second".getBytes(StandardCharsets.UTF_8))
+        .file("document", "c.txt", "third".getBytes(StandardCharsets.UTF_8));
 
     assertEquals(413, post(body).statusCode());
     try (var files = Files.list(storage)) {
