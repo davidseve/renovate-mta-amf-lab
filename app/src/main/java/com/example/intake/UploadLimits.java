@@ -5,9 +5,10 @@ package com.example.intake;
  *
  * @param maxRequestBytes largest accepted request body
  * @param maxFileBytes largest accepted single document
+ * @param maxFileCount largest accepted number of file parts per request
  */
-public record UploadLimits(long maxRequestBytes, long maxFileBytes) {
+public record UploadLimits(long maxRequestBytes, long maxFileBytes, int maxFileCount) {
 
-  /** 50 MiB per request, 10 MiB per document. */
-  public static final UploadLimits DEFAULT = new UploadLimits(50L * 1024 * 1024, 10L * 1024 * 1024);
+  /** 50 MiB per request, 10 MiB per document, 100 file parts. */
+  public static final UploadLimits DEFAULT = new UploadLimits(50L * 1024 * 1024, 10L * 1024 * 1024, 100);
 }
