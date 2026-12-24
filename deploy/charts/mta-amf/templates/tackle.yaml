@@ -1,0 +1,14 @@
+{{- if .Values.tackle.enabled }}
+apiVersion: tackle.konveyor.io/v1alpha1
+kind: Tackle
+metadata:
+  name: {{ .Values.tackle.name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  agentic_enabled: {{ .Values.tackle.agenticEnabled | quote }}
+  feature_auth_required: {{ .Values.tackle.authRequired | quote }}
+  rwx_supported: {{ .Values.tackle.rwxSupported | quote }}
+  hub_bucket_volume_size: {{ .Values.tackle.hubBucketVolumeSize | quote }}
+{{- end }}

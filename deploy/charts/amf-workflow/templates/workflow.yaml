@@ -1,0 +1,26 @@
+apiVersion: konveyor.io/v1alpha1
+kind: AgentWorkflow
+metadata:
+  {{- include "amf-workflow.identity" . | nindent 2 }}
+  labels:
+    # MTA 8.3.4 includes only labelled workflows in the Hub collection.
+    konveyor.io/managed: "true"
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  guide: |-
+    {{- .Values.workflow.guide | nindent 4 }}
+  params:
+    {{- toYaml .Values.workflow.params | nindent 4 }}
+  stages:
+    {{- $agentName := .Release.Name }}
+    {{- $stages := .Values.workflow.stages }}
+    {{- range $name := list "plan" "execute" "verify" }}
+    {{- $stage := index $stages $name }}
+    - name: {{ $name }}
+      agentRef: {{ $agentName | quote }}
+      execution:
+        maxTurns: {{ $stage.maxTurns }}
+      instructions: |-
+        {{- $stage.instructions | nindent 8 }}
+    {{- end }}

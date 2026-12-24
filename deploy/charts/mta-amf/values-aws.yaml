@@ -1,0 +1,8 @@
+tackle:
+  enabled: true
+  # The cluster must have a default RWO storage class.
+  rwxSupported: false
+
+gateway:
+  # Pass the MaaS endpoint separately. The API key lives in an existing Secret.
+  enabled: true

@@ -1,0 +1,54 @@
+catalog:
+  name: redhat-operators
+  namespace: openshift-marketplace
+
+operators:
+  agentSandbox:
+    enabled: true
+    namespace: agent-sandbox-system
+    channel: stable
+    startingCSV: agent-sandbox-operator.v1.0.1
+    # Approve the initial InstallPlan and keep the tested version.
+    installPlanApproval: Manual
+  mta:
+    enabled: true
+    channel: stable-v8.3
+    startingCSV: mta-operator.v8.3.4
+    installPlanApproval: Manual
+
+tackle:
+  # Enable after both operator CSVs reach Succeeded.
+  enabled: false
+  name: mta
+  agenticEnabled: true
+  authRequired: true
+  # Use the cluster's default RWO storage class.
+  rwxSupported: false
+  hubBucketVolumeSize: 2.5Gi
+
+gateway:
+  # Enable after Tackle reports AgenticControllerReady.
+  enabled: false
+  name: maas-minimax-m2
+  provider: openai
+  # MaaS base URL without the /v1 suffix.
+  endpoint: ""
+  credentialRef:
+    # Existing Secret in the release namespace.
+    secretName: maas-credentials
+    key: api-key
+  model:
+    name: minimax-m2
+    contextWindow: 8192
+
+serviceAccountBootstrap:
+  # Render this Job separately once Hub is ready.
+  enabled: false
+  accountName: github-actions-amf
+  roleName: amf-workflow-runner
+  scopes:
+    - agentic.workflowruns:get
+    - agentic.workflowruns:post
+  # An existing Secret with a netrc key and credentials for the Hub service.
+  credentialsSecretName: mta-bootstrap-credentials
+  image: registry.access.redhat.com/ubi9/python-312@sha256:808aa8b97c56ff055beafc58f3bb37557ec422f97dcb78740434c04586d829a7

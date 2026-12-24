@@ -1,0 +1,7 @@
+See the project README for the AWS installation stages.
+{{- if and .Values.operators.mta.enabled (not .Values.tackle.enabled) }}
+Approve the InstallPlans for the CSVs listed in the values and wait for them to install before enabling Tackle.
+{{- end }}
+{{- if and .Values.tackle.enabled (not .Values.gateway.enabled) }}
+Check AgenticControllerReady before enabling the Gateway.
+{{- end }}

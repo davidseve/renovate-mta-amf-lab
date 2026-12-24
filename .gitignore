@@ -1,0 +1,41 @@
+# Long-running script output
+.logs/
+.agent-status/
+
+# Python
+__pycache__/
+.venv/
+venv/
+*.egg-info/
+
+# Maven output and local storage
+/target/
+/app/target/
+/data/
+/app/data/
+/.m2/
+*.iml
+
+# Local agent configuration
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Editor and operating system
+.vscode/
+.idea/
+.DS_Store
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+.netrc
+*.netrc
+
+# Local evaluation data
+/docs/
+/evidence/
+/.cases/
+*.pdf

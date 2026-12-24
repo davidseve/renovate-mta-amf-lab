@@ -1,0 +1,5 @@
+apiVersion: v2
+name: amf-workflow
+description: Reusable agent and workflow for remediation with MTA and AMF
+type: application
+version: 0.1.0

@@ -1,0 +1,72 @@
+name: Renovate for the AMF Lab
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Simulate the dependency update
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: renovate-amf-lab
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Enable dry run
+        if: inputs.dry_run
+        run: echo 'RENOVATE_DRY_RUN=full' >> "$GITHUB_ENV"
+      - name: Run Renovate
+        uses: renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a # v48.0.4
+        with:
+          renovate-version: '45.49.6'
+          token: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: 'false'
+          RENOVATE_REQUIRE_CONFIG: required
+
+  dispatch-amf:
+    needs: renovate
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RENOVATE_BRANCH: renovate-dashboard/commons-fileupload.version
+    steps:
+      - name: Submit the approved Renovate update to AMF
+        shell: bash
+        run: |
+          set -euo pipefail
+          pr=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f base=main -f "head=$GITHUB_REPOSITORY_OWNER:$RENOVATE_BRANCH" |
+            jq -ce --arg repo "$GITHUB_REPOSITORY" '
+              [.[] | select(.user.login == "github-actions[bot]" and .head.repo.full_name == $repo)] |
+              if length > 1 then error("Multiple eligible Renovate pull requests") else first // {} end
+            ')
+          if [[ $pr == '{}' ]]; then
+            printf 'No approved FileUpload pull request is open.\n'
+            exit 0
+          fi
+          number=$(jq -er .number <<<"$pr")
+          head_sha=$(jq -er .head.sha <<<"$pr")
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files" |
+            jq -sc '[.[][] | .filename]')
+          if [[ $files != '["app/pom.xml"]' ]]; then
+            printf 'PR #%s already contains changes beyond the dependency update.\n' "$number"
+            exit 0
+          fi
+          gh workflow run amf-remediation.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f "pr_number=$number" -f "expected_head_sha=$head_sha"

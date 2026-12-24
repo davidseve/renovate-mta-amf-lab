@@ -1,0 +1,115 @@
+name: Submit a Renovate PR to AMF
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Open Renovate pull request to submit
+        type: number
+        required: true
+      expected_head_sha:
+        description: Renovate commit SHA captured by the dispatcher
+        type: string
+        required: false
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: amf-aws-pr-${{ inputs.pr_number }}
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    environment: aws
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ inputs.pr_number }}
+      EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+      MTA_HUB_URL: ${{ vars.MTA_HUB_URL }}
+      MTA_APP_ID: ${{ vars.MTA_APP_ID }}
+      MTA_ADVISORY_ID: ${{ vars.MTA_ADVISORY_ID }}
+    steps:
+      - name: Submit the workflow run
+        env:
+          MTA_HUB_TOKEN: ${{ secrets.MTA_HUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${MTA_HUB_TOKEN:?Configure the MTA Hub token in the aws environment}"
+          [[ $MTA_HUB_URL == https://* && $MTA_APP_ID =~ ^[1-9][0-9]*$ &&
+             $PR_NUMBER =~ ^[1-9][0-9]*$ && $MTA_ADVISORY_ID =~ ^[A-Za-z0-9][A-Za-z0-9._-]+$ ]]
+
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .state == "open" and .user.login == "github-actions[bot]" and
+            .base.ref == "main" and .base.repo.full_name == $repo and
+            .head.repo.full_name == $repo and (.head.ref | startswith("renovate-dashboard/"))
+          ' <<<"$pr" >/dev/null
+          current_head=$(jq -er .head.sha <<<"$pr")
+          head_sha=${EXPECTED_HEAD_SHA:-$current_head}
+          [[ $head_sha =~ ^[0-9a-f]{40}$ ]]
+          name="amf-$MTA_APP_ID-pr-$PR_NUMBER-${head_sha:0:12}"
+
+          scratch=$(mktemp -d)
+          trap 'rm -r -- "$scratch"' EXIT
+          printf 'Authorization: Bearer %s\n' "$MTA_HUB_TOKEN" > "$scratch/authorization"
+          unset MTA_HUB_TOKEN
+          hub() {
+            local path=$1
+            shift
+            curl -q --proto '=https' --silent --show-error --max-time 25 \
+              --header "@$scratch/authorization" --header 'Content-Type: application/json' \
+              "${MTA_HUB_URL%/}/agentic/workflowruns$path" "$@"
+          }
+          status=$(hub "/$name" --output "$scratch/status.json" --write-out '%{http_code}')
+          case "$status" in
+            200)
+              jq -e --arg name "$name" '(.metadata.name // .name) == $name' "$scratch/status.json" >/dev/null
+              printf 'Workflow run already exists: %s\n' "$name"
+              exit 0 ;;
+            404) ;;
+            *) printf 'Hub returned HTTP %s when checking the workflow run.\n' "$status" >&2; exit 1 ;;
+          esac
+
+          if [[ $current_head != "$head_sha" ]]; then
+            printf 'PR #%s no longer points to the dispatched commit.\n' "$PR_NUMBER" >&2
+            exit 1
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" |
+            jq -se '[.[][] | .filename] == ["app/pom.xml"]' >/dev/null
+          curl -q --proto '=https' --fail --silent --show-error --max-time 20 \
+            "https://api.osv.dev/v1/vulns/$MTA_ADVISORY_ID" |
+            jq -ce --arg id "$MTA_ADVISORY_ID" '
+              select(.withdrawn == null and (.id == $id or any(.aliases[]?; . == $id))) |
+              {id, aliases, summary, details, affected, references}
+            ' > "$scratch/advisory.json"
+
+          jq -n --arg name "$name" --arg app "$MTA_APP_ID" --arg id "$MTA_ADVISORY_ID" \
+            --argjson pr "$pr" --argjson advisory "$(cat "$scratch/advisory.json")" '
+              def entries: to_entries | map({name: .key, value: .value});
+              {
+                metadata: {name: $name},
+                spec: {
+                  workflowRef: "amf-remediation",
+                  gateway: "maas-minimax-m2",
+                  env: ({
+                    APP_ID: $app,
+                    TARGET_BRANCH: $pr.head.ref,
+                    JAVA_HOME: "/usr/lib/jvm/java-21-openjdk"
+                  } | entries),
+                  params: ({
+                    source_branch: $pr.base.ref,
+                    source_sha: $pr.base.sha,
+                    baseline_sha: $pr.head.sha,
+                    advisory_id: $id,
+                    advisory_record: ($advisory | tojson),
+                    test_command: "mvn -B -f app/pom.xml clean test"
+                  } | entries)
+                }
+              }
+            ' > "$scratch/request.json"
+          hub '' --fail --request POST --data-binary @"$scratch/request.json" |
+            jq -er --arg name "$name" '(.metadata.name // .name) | select(. == $name)'

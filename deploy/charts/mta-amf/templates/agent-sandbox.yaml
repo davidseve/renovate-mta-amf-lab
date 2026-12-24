@@ -1,0 +1,24 @@
+{{- if .Values.operators.agentSandbox.enabled }}
+{{- $sandboxNamespace := .Values.operators.agentSandbox.namespace }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $sandboxNamespace | quote }}
+  annotations:
+    helm.sh/resource-policy: keep
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: {{ $sandboxNamespace | quote }}
+  namespace: {{ $sandboxNamespace | quote }}
+spec: {}
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: agent-sandbox-operator
+  namespace: {{ $sandboxNamespace | quote }}
+spec:
+  {{- include "mta-amf.subscriptionSpec" (dict "package" "agent-sandbox-operator" "operator" .Values.operators.agentSandbox "catalog" .Values.catalog) | nindent 2 }}
+{{- end }}

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: mta-amf
+description: MTA and AMF installation for OpenShift on AWS
+type: application
+version: 0.1.0
+appVersion: "8.3.4"

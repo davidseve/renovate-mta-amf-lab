@@ -1,0 +1,15 @@
+{{- $runtime := .Values.runtime }}
+apiVersion: konveyor.io/v1alpha1
+kind: Agent
+metadata:
+  {{- include "amf-workflow.identity" . | nindent 2 }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  image: {{ required "runtime.image is required" $runtime.image | quote }}
+  gateways:
+    - ref: {{ required "runtime.gateway is required" $runtime.gateway | quote }}
+  execution:
+    maxTurns: {{ .Values.agent.maxTurns }}
+  prompt: |-
+    {{- .Values.agent.prompt | nindent 4 }}

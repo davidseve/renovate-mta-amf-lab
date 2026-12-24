@@ -1,0 +1,2 @@
+The release contains the Agent and AgentWorkflow {{ .Release.Name }}.
+GitHub Actions submits individual workflow runs to MTA Hub.
