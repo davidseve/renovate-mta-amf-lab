@@ -3,6 +3,9 @@ apiVersion: konveyor.io/v1alpha1
 kind: Agent
 metadata:
   {{- include "amf-workflow.identity" . | nindent 2 }}
+  labels:
+    # MTA 8.3.4 lists agents with this label in the Hub collection.
+    konveyor.io/managed: "true"
   annotations:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
