@@ -24,7 +24,7 @@ class IntakeServerTest {
 
   @BeforeEach
   void startServer() throws Exception {
-    server = IntakeServer.start(0, new DocumentStore(storage), new UploadLimits(4096, 1024));
+    server = IntakeServer.start(0, new DocumentStore(storage), new UploadLimits(4096, 1024, 10));
   }
 
   @AfterEach
@@ -120,6 +120,28 @@ class IntakeServerTest {
       assertEquals(500, client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode());
     } finally {
       broken.stop();
+    }
+  }
+
+  @Test
+  void rejectsMoreFilesThanFileCountLimit() throws Exception {
+    // Start server with fileCountMax=2 to test the file count limit protection
+    IntakeServer limitedServer = IntakeServer.start(0, new DocumentStore(storage), new UploadLimits(4096, 1024, 2));
+    try {
+      MultipartBody body = new MultipartBody()
+          .file("document", "a.txt", "first".getBytes(StandardCharsets.UTF_8))
+          .file("document", "b.txt", "second".getBytes(StandardCharsets.UTF_8))
+          .file("document", "c.txt", "third".getBytes(StandardCharsets.UTF_8));
+      
+      HttpRequest request = HttpRequest.newBuilder(
+              URI.create("http://localhost:" + limitedServer.port() + "/documents"))
+          .header("Content-Type", body.contentType())
+          .POST(body.publisher())
+          .build();
+
+      assertEquals(413, client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode());
+    } finally {
+      limitedServer.stop();
     }
   }
 

@@ -9,6 +9,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.commons.fileupload.FileCountLimitExceededException;
 import org.apache.commons.fileupload.FileItem;
 import org.apache.commons.fileupload.FileUpload;
 import org.apache.commons.fileupload.FileUploadBase;
@@ -34,6 +35,7 @@ final class DocumentsHandler implements HttpHandler {
     this.upload = new FileUpload(factory);
     this.upload.setSizeMax(limits.maxRequestBytes());
     this.upload.setFileSizeMax(limits.maxFileBytes());
+    this.upload.setFileCountMax(limits.maxFileCount());
   }
 
   @Override
@@ -69,7 +71,8 @@ final class DocumentsHandler implements HttpHandler {
     try {
       items = upload.parseRequest(request);
     } catch (FileUploadBase.SizeLimitExceededException
-        | FileUploadBase.FileSizeLimitExceededException e) {
+        | FileUploadBase.FileSizeLimitExceededException
+        | FileCountLimitExceededException e) {
       respond(exchange, 413, Json.error("upload too large"));
       return;
     } catch (FileUploadException e) {
